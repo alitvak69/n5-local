@@ -32,10 +32,7 @@ export function vocabularyPage(base, collection, groups, query) {
         <details class="vocabulary-more"><summary aria-label="Дополнительные действия" title="Дополнительные действия">Ещё</summary><a id="download" class="download" href="/api/export.csv?collection=${collection.id}">Скачать CSV ↓</a></details>
       </div>
       <p class="word-search-hint" id="word-search-hint">Кана, ромадзи, русский или английский перевод.</p>
-${thematic ? '<details class="catalogue-filters"><summary>Выбрать группу</summary>' : ''}
-      ${thematic ? `<div class="group-tiles" role="group" aria-label="Фильтр по группам">
-        <button data-group="" class="group-tile"><span>Все</span> <small>${collection.count} записей</small></button>${chips}
-      </div></details>` : ''}
+${thematic ? '<details class="catalogue-filters"><summary>Группа и приоритет</summary>' : ''}
       <label class="study-filter">Приоритет
         <select id="priority"><option value="">Все слова</option><option>N5 Core</option><option>N5 Extended</option><option>N4+</option><option>Unclassified</option></select>
       </label>
@@ -45,6 +42,9 @@ ${thematic ? '<details class="catalogue-filters"><summary>Выбрать гру�
         N4+ — дополнительная сложная лексика. Unclassified — данных пока мало.
         Это ориентир для занятий. Автоматическое распознавание речи и текста может ошибаться.
       </details>
+      ${thematic ? `<div class="group-tiles" role="group" aria-label="Фильтр по группам">
+        <button data-group="" class="group-tile"><span>Все</span> <small>${collection.count} записей</small></button>${chips}
+      </div></details>` : ''}
       <div class="results-heading">
         <span id="result-count" role="status" aria-live="polite"></span>
       </div>
