@@ -34,6 +34,14 @@ class ReadingStudyTests(unittest.TestCase):
         self.assertFalse(expected)
         self.assertIn('original:morning:1', seen)
 
+    def test_exam_evidence_points_to_bundled_segments(self):
+        tracks = json.loads((DATA / 'materials/audio/transcripts.json').read_text(encoding='utf8'))['tracks']
+        starts = {key.split(':')[1]: {int(segment['start']) for segment in track['segments']}
+                  for key, track in tracks.items() if key.startswith('exam:')}
+        for term, evidence in EVIDENCE.items():
+            for exam, second in evidence['audio'].items():
+                self.assertIn(second, starts[exam], term)
+
     def test_evidence_and_priority_filters(self):
         collections = json.loads((DATA / 'catalog.json').read_text(encoding='utf8'))['collections']
         repo = VocabularyRepository(DATA / 'vocabulary.json', collections)

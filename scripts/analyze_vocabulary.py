@@ -1,14 +1,19 @@
-"""Offline authoring utility. Inputs are private local ASR and OCR files, never packaged."""
+"""Offline authoring utility. Match bundled exam transcripts and a private textbook index."""
 import argparse
 from collections import defaultdict
+import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 import unicodedata
 
 import fugashi
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from n5.audio_transcripts import AudioTranscripts
+
 TAG = fugashi.Tagger()
 
 
@@ -28,23 +33,30 @@ def lesson_index(folder):
     return lessons
 
 
-def recordings(folder):
+def recordings():
+    materials = ROOT / 'data/materials'
+    transcripts = AudioTranscripts(materials / 'audio/transcripts.json')
     hits = defaultdict(dict)
-    for path in sorted(folder.glob('n5-*.txt')):
-        for line in path.read_text(encoding='utf8').splitlines():
-            second, text = line.split(' ', 1)
-            for token in TAG(text):
+    for path in sorted(materials.glob('jlpt/*/audio/listening.opus')):
+        key = path.parents[1].name
+        with path.open('rb') as audio:
+            digest = hashlib.file_digest(audio, 'sha256').hexdigest()
+        track = transcripts.get(f'exam:{key}:recording', digest)
+        if not track:
+            raise ValueError(f'Missing or mismatched transcript for {key}')
+        for segment in track['segments']:
+            for token in TAG(segment['text']):
                 if token.feature.pos1 not in {'名詞', '動詞', '形容詞', '形状詞', '副詞', '代名詞', '連体詞'}:
                     continue
                 term = token.feature.orthBase or str(token)
                 if len(term) == 1 and term.isascii():
                     continue
-                hits[term].setdefault(path.stem, int(second))
+                hits[term].setdefault(key, int(segment['start']))
     return hits
 
 
-def analyze(audio, index):
-    hits, lessons = recordings(audio), lesson_index(index)
+def analyze(index):
+    hits, lessons = recordings(), lesson_index(index)
     rows = {}
     words = json.loads((ROOT / 'data/vocabulary.json').read_text())['words']
     spellings = defaultdict(set)
@@ -64,9 +76,8 @@ def analyze(audio, index):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('audio', type=Path)
     parser.add_argument('index', type=Path)
     args = parser.parse_args()
-    rows = analyze(args.audio, args.index)
+    rows = analyze(args.index)
     print('{\n' + ',\n'.join('  ' + json.dumps(k, ensure_ascii=False) + ': ' + json.dumps(v)
                              for k, v in sorted(rows.items())) + '\n}')
