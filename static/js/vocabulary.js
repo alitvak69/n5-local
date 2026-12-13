@@ -21,6 +21,12 @@ export async function mountVocabulary(content, catalog, collection, signal) {
   const params = new URLSearchParams(location.search);
   const state = initialState(params, groups);
   content.innerHTML = vocabularyPage(catalog.base, collection, groups, state.query);
+  const priority = content.querySelector('#priority');
+  priority.value = params.get('priority') || '';
+  priority.addEventListener('change', () => {
+    state.offset = 0;
+    update();
+  }, { signal });
   const input = content.querySelector('#word-search');
   const results = content.querySelector('#results');
   const pages = content.querySelector('#pagination');
@@ -35,6 +41,7 @@ export async function mountVocabulary(content, catalog, collection, signal) {
 
   function updateAddress() {
     const address = new URLSearchParams();
+    if (priority.value) address.set('priority', priority.value);
     if (state.group) address.set('group', state.group);
     if (state.query) address.set('q', state.query);
     if (state.offset) address.set('offset', state.offset);
@@ -45,6 +52,7 @@ export async function mountVocabulary(content, catalog, collection, signal) {
     if (signal.aborted) return;
     const ownRevision = ++revision;
     const query = new URLSearchParams({ collection: collection.id, limit: PAGE_SIZE, offset: state.offset });
+    if (priority.value) query.set('priority', priority.value);
     if (state.group) query.set('group', state.group);
     if (state.query) query.set('q', state.query);
     updateAddress();
@@ -115,6 +123,7 @@ export async function mountVocabulary(content, catalog, collection, signal) {
       state.offset = 0;
     } else if (button.id === 'reset-search') {
       state.group = '';
+      priority.value = '';
       state.query = '';
       state.offset = 0;
       input.value = '';

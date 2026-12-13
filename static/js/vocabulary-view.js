@@ -36,6 +36,15 @@ ${thematic ? '<div class="filter-heading">ГРУППЫ</div>' : ''}
       ${thematic ? `<div class="group-tiles" role="group" aria-label="Фильтр по группам">
         <button data-group="" class="group-tile"><span>Все</span> <small>${collection.count} записей</small></button>${chips}
       </div>` : ''}
+      <label class="study-filter">Приоритет
+        <select id="priority"><option value="">Все слова</option><option>N5 Core</option><option>N5 Extended</option><option>N4+</option><option>Unclassified</option></select>
+      </label>
+      <details class="study-help"><summary>Как определён приоритет?</summary>
+        Core — совпадения в аудиозаписях N5, сначала слова из большего числа записей.
+        Extended — уроки 1–25 Minna no Nihongo или базовый список N5.
+        N4+ — дополнительная сложная лексика. Unclassified — данных пока мало.
+        Это ориентир для занятий. Автоматическое распознавание речи и текста может ошибаться.
+      </details>
       <div class="results-heading">
         <span id="result-count" role="status" aria-live="polite"></span>
       </div>
@@ -64,6 +73,10 @@ function wordRow(entry, kind, showGroup = true) {
         <span class="romaji">${esc(entry.romaji)}</span>
       </td>
       <td class="word-meaning">${esc(entry.meaning_ru || entry.meaning)}${entry.meaning_ru ? `<small class="meaning-english" lang="en">${esc(entry.meaning)}</small>` : ''}
+        <small class="study-level">${esc(entry.priority)}
+          ${Object.keys(entry.evidence?.audio || {}).length ? ' · Аудио ' + Object.keys(entry.evidence.audio).map(id => esc(id.slice(3))).join(', ') : ''}
+          ${entry.evidence?.lessons?.length ? ' · Minna ' + entry.evidence.lessons.join(', ') : ''}
+        </small>
         ${entry.context ? `<small class="usage">${esc(entry.context)}</small>` : ''}
       </td>
       ${showGroup ? `<td><span class="word-group">${esc(groupText)}</span></td>` : ''}
