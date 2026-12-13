@@ -67,6 +67,7 @@ async function main() {
     page.on('pageerror', (error) => errors.push(error.message));
     const base = `http://127.0.0.1:${port}`;
     await furiganaChecks(page, base);
+    await require("./reading-study.cjs")(page, base);
     await controlStyleChecks(page, base);
     await courseWorkbookChecks(page, base);
     await wordRelationChecks(page, base);

@@ -42,6 +42,8 @@ def check(assets):
 
         try:
             assert get('/api/health')['status'] == 'ok'
+            study = get('/api/reading-study')
+            assert len(study['passages']) == 48 and study['glossary']['図書館']['reading'] == 'としょかん'
             course = get('/api/course-workbook')
             assert course['available'] and len(course['items']) == manifest['courseCards']
             for asset in course['assets'].values():
