@@ -1,5 +1,6 @@
 """Offline N5 HTTP server; Python standard library only."""
 import json
+import hashlib
 import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +17,8 @@ from n5.library import Library, byte_range
 from n5.workbooks import Workbooks
 from n5.course_workbook import CourseWorkbook
 from n5.exam_sets import ExamSets
+from n5.audio import audio_catalog
+from n5.audio_transcripts import AudioTranscripts
 from n5.export import vocabulary_csv
 from n5.store import VocabularyStore, WordError
 from n5.vocabulary import unique_keys
@@ -33,6 +36,7 @@ LIBRARY = Library(MATERIALS / 'tadoku/catalog.json', MATERIALS / 'tadoku/files')
 WORKBOOKS = Workbooks(MATERIALS)
 COURSE_WORKBOOK = CourseWorkbook(MATERIALS / 'course/n5')
 EXAM_SETS = ExamSets(MATERIALS)
+AUDIO_TRANSCRIPTS = AudioTranscripts(MATERIALS / 'audio/transcripts.json')
 STORE = VocabularyStore(DATA, Path(os.environ.get('N5_VOCABULARY', DATA / 'vocabulary.json')))
 CATALOG = STORE.catalog
 REPOSITORY = CATALOG.repository
@@ -45,11 +49,15 @@ ASSETS.update({
     '/' + path.relative_to(ROOT / 'static').as_posix(): (path, {
         '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8',
         '.ttf':'font/ttf', '.txt':'text/plain; charset=utf-8',
-        '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.gif':'image/gif',
+        '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.gif':'image/gif', '.webp':'image/webp', '.gz':'application/gzip',
     }.get(path.suffix, 'application/octet-stream'))
     for path in (ROOT / 'static').rglob('*')
-    if path.is_file() and path.suffix in {'.js','.mjs','.bcmap','.pfb','.ttf','.txt','.css','.svg','.gif'}
+    if path.is_file() and path.suffix in {'.js','.mjs','.bcmap','.pfb','.ttf','.txt','.css','.svg','.gif','.webp','.gz'}
 })
+STATIC_BINARY = {
+    url: {'sha256':hashlib.sha256(path.read_bytes()).hexdigest(), 'filename':path.name}
+    for url, (path, _) in ASSETS.items() if path.suffix == '.gz'
+}
 
 CSP = (
     "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
@@ -68,9 +76,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', CSP)
-        self.send_header('Cache-Control', 'no-cache')
+        self.send_header('Cache-Control', (extra or {}).get('Cache-Control', 'no-cache'))
         for key, value in (extra or {}).items():
-            self.send_header(key, value)
+            if key.lower() != 'cache-control':
+                self.send_header(key, value)
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(body)
@@ -120,7 +129,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.serve_api(path, params)
             elif path in ASSETS:
                 filename, mime = ASSETS[path]
-                self.send(filename.read_bytes(), mime)
+                if path in STATIC_BINARY:
+                    self.serve_file(filename, STATIC_BINARY[path], mime)
+                else:
+                    self.send(filename.read_bytes(), mime, extra={'Cache-Control': 'private, max-age=86400'} if filename.suffix == '.webp' else None)
             elif path in STORE.catalog.routes:
                 self.send((ROOT / 'static/index.html').read_bytes(), 'text/html; charset=utf-8')
             else:
@@ -155,6 +167,14 @@ class Handler(BaseHTTPRequestHandler):
     def serve_api(self, path, params):
         catalog = STORE.catalog
         repository = catalog.repository
+        if path == '/api/audio':
+            return self.send(audio_catalog(EXAM_SETS, WORKBOOKS, LIBRARY, AUDIO_TRANSCRIPTS))
+        if path == '/api/audio-transcript':
+            track_id = params.get('id', [''])[0]
+            track = next((t for t in audio_catalog(EXAM_SETS, WORKBOOKS, LIBRARY)['tracks']
+                          if t['id'] == track_id and t['group'] != 'books'), None)
+            transcript = AUDIO_TRANSCRIPTS.get(track_id, track['sha256']) if track else None
+            return self.send(transcript) if transcript else self.not_found()
         if path == '/api/health':
             return self.send({'status': 'ok', 'entries': repository.count()})
         if path == '/api/reading-study':
@@ -184,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/grammar-practice':
             return self.send(GRAMMAR_PRACTICE)
         if path == '/api/catalog':
-            return self.send(catalog.public)
+            return self.send({**catalog.public, 'libraryBooks': [{'id':book['id'], 'title':book['title']} for book in LIBRARY.books.values()]})
         if path == '/api/groups':
             return self.send(repository.groups(params.get('collection', [None])[0]))
         if path == '/api/training-words':

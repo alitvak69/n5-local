@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const baseText=require('./base-text.cjs');
 module.exports=async function libraryChecks(page,base) {
  const data=await (await page.request.get(base+'/api/library')).json();
  assert.equal(data.books.length,44);assert.ok(data.books.every(b=>[1,2].includes(b.level)));
@@ -11,6 +12,7 @@ module.exports=async function libraryChecks(page,base) {
  await page.goto(base+'/jlpt/n5/library');
  await page.waitForSelector('.library-card');
  assert.equal(await page.locator('.library-card').count(),44);
+ await page.locator('.catalogue-filters > summary').click();
  await page.locator('[data-level="2"]').click();assert.equal(await page.locator('.library-card').count(),19);
  await page.locator('#library-search').fill('鏡');assert.equal(await page.locator('.library-card').count(),1);
  await page.locator('.library-card .primary').click();
@@ -22,7 +24,7 @@ module.exports=async function libraryChecks(page,base) {
  assert.equal(await page.locator('#book-total').innerText(),'/ 18');
  assert.equal(await page.locator('.textLayer').count(),0,'Text selection is deliberately disabled');
  await page.locator('#book-info-open').click();
- assert.match(await page.locator('#book-info .library-credits').innerText(),/池田あきつ/);
+ assert.match(await baseText(page.locator('#book-info .library-credits')),/池田あきつ/);
  assert.match(await page.locator('#book-info .library-credits').innerText(),/CC BY-NC-ND 4.0/);
  await page.keyboard.press('Escape');
  await page.locator('#book-next').click();
@@ -38,6 +40,7 @@ module.exports=async function libraryChecks(page,base) {
  assert.ok(await page.locator('#book-audio').evaluate(a=>a.currentTime>=21.5));
  await page.locator('#book-audio-back').click();
  assert.ok(await page.locator('#book-audio').evaluate(a=>a.currentTime<13));
+ if (!await page.locator('#book-zoom-in').isVisible()) await page.locator('#book-tools-toggle').click();
  await page.locator('#book-zoom-in').click();
  assert.equal(await page.locator('#book-fit').inputValue(),'custom');
  await page.locator('#book-fit').selectOption('page-width');
@@ -59,6 +62,7 @@ module.exports=async function libraryChecks(page,base) {
  assert.equal(await page.locator('.book-chrome').evaluate(el=>el.inert),true);
  await page.waitForTimeout(500);await page.mouse.wheel(0,-180);
  await page.waitForFunction(()=>!document.querySelector('.book-chrome-hidden'));
+ if (!await page.locator('#book-hide-controls').isVisible()) await page.locator('#book-tools-toggle').click();
  await page.locator('#book-hide-controls').click();
  await page.waitForTimeout(300);
  const panelPosition=()=>page.locator('#book-stage').evaluate(el=>({top:el.scrollTop,height:el.clientHeight,pageTop:el.querySelector('.page[data-page-number="5"]').getBoundingClientRect().top}));
@@ -79,6 +83,7 @@ module.exports=async function libraryChecks(page,base) {
  await page.reload();await page.waitForSelector('#book-stage[aria-busy="false"]',{timeout:60000});
  assert.equal(await page.locator('.book-chrome-hidden').count(),1,'Panel preference survives reload');
  await page.locator('#book-show-controls').click();
+ if (!await page.locator('#book-auto-controls').isVisible()) await page.locator('#book-tools-toggle').click();
  assert.equal(await page.locator('#book-auto-controls').getAttribute('aria-checked'),'false');
  await page.locator('#book-auto-controls').click();
  assert.equal(await page.locator('#book-auto-controls').getAttribute('aria-checked'),'true');
@@ -139,7 +144,9 @@ module.exports=async function libraryChecks(page,base) {
  }));
  await page.locator('#book-show-controls').click();
  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:false});await touch.detach();
+ if (!await page.locator('#book-zoom-in').isVisible()) await page.locator('#book-tools-toggle').click();
  await page.locator('#book-zoom-in').click();
+ await page.locator('#book-tools-toggle').click();
  await page.locator('#book-stage').evaluate(el=>{el.scrollLeft=100;el.scrollTop+=90;});
  await page.waitForTimeout(350);
  const position=await page.locator('#book-stage').evaluate(el=>({left:el.scrollLeft,top:el.scrollTop}));
@@ -147,6 +154,7 @@ module.exports=async function libraryChecks(page,base) {
  await page.waitForFunction(p=>{const el=document.querySelector('#book-stage');return Math.abs(el.scrollLeft-p.left)<6&&Math.abs(el.scrollTop-p.top)<6;},position);
  assert.equal(await page.locator('#book-fit').inputValue(),'custom');
  // Width and whole-page fitting survive orientation changes, without document overflow.
+ await page.locator('#book-tools-toggle').click();
  await page.locator('#book-fit').selectOption('page-fit');
  await page.setViewportSize({width:844,height:390});
  await page.waitForTimeout(350);
@@ -163,7 +171,7 @@ module.exports=async function libraryChecks(page,base) {
  await page.locator('#book-completed').click();assert.equal(await page.locator('#book-completed').getAttribute('aria-pressed'),'true');
  await page.keyboard.press('Escape');
  await page.locator('.library-back').click();await page.waitForSelector('.library-card');
- await page.locator('[data-status=completed]').click();assert.equal(await page.locator('.library-card').count(),1);
+ await page.locator('.catalogue-filters > summary').click();await page.locator('[data-status=completed]').click();assert.equal(await page.locator('.library-card').count(),1);
  assert.match(await page.locator('.library-card h2').innerText(),/鏡/);
  await page.setViewportSize({width:320,height:640});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:process.env.SCREENSHOT_DIR+'/n5-library-catalog-mobile.png',fullPage:true});

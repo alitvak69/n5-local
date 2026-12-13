@@ -15,6 +15,7 @@ const verbPhraseChecks = require('./verb-phrases.cjs');
 const wordRelationChecks = require('./word-relations.cjs');
 const furiganaChecks = require('./furigana.cjs');
 const workbookChecks = require('./workbooks.cjs');
+const intensiveChecks = require('./intensive.cjs');
 const examSetChecks = require('./exam-sets.cjs');
 const preparationChecks = require('./preparation.cjs');
 const mockChecks = require('./mock-exam.cjs');
@@ -25,6 +26,7 @@ const vocabularyGameChecks = require('./vocabulary-game.cjs');
 const practiceChecks = require('./practice.cjs');
 const courseWorkbookChecks = require('./course-workbook.cjs');
 const controlStyleChecks = require('./control-style.cjs');
+const audioChecks = require('./audio-player.cjs');
 
 const root = path.resolve(__dirname, '..');
 const serverCode = `
@@ -62,10 +64,16 @@ async function main() {
       executablePath: process.env.BROWSER_PATH || systemBrowser,
       headless: true,
     });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const base = `http://127.0.0.1:${port}`;
+    await require('./ux-audit-fixes.cjs')(browser, base);
+    await require('./learning-flow.cjs')(browser, base);
+    await require('./audio-journey.cjs')(browser, base);
+    await require('./design-consistency.cjs')(page, base);
+    await audioChecks(page, base);
     await furiganaChecks(page, base);
     await require("./reading-study.cjs")(page, base);
     await controlStyleChecks(page, base);
@@ -74,6 +82,7 @@ async function main() {
     await verbPhraseChecks(page, base);
     await counterChecks(page, base);
     await workbookChecks(page, base);
+    await intensiveChecks(page, base);
     await examSetChecks(page, base);
     const catalog = await (await page.request.get(base + '/api/catalog')).json();
 
@@ -98,7 +107,7 @@ async function main() {
     await page.waitForSelector('.home-screen');
     assert.equal(await page.title(), 'Моё обучение · N5');
     assert.equal(new URL(page.url()).pathname, '/jlpt/n5');
-    assert.equal(await page.getByRole('link', { name: 'Начать · 10 заданий', exact: true }).count(), 1);
+    assert.equal(await page.locator('.home-intro a.primary').count(), 1);
     await page.getByRole('link', { name: 'Открыть словарь →', exact: true }).click();
     await ready();
     assert.equal(await page.title(), 'Все слова · N5');
@@ -106,12 +115,13 @@ async function main() {
     assert.equal(await page.locator('.hero, footer, .sidebar-note').count(), 0);
     assert.doesNotMatch(await page.locator('#navigation').innerText(), /Обзор курса/);
     assert.equal(await page.locator('tbody tr').count(), 60);
-    assert.match(await page.locator('#navigation').innerText(), /Существительные\s+586/);
+    assert.match(await page.locator('#navigation').textContent(), /Существительные\s+586/);
     console.log('PASS home, catalog navigation and titles');
 
     await page.keyboard.press('/');
     await ready();
     assert.equal(await page.locator('#word-search').evaluate((input) => input === document.activeElement), true);
+    if (await page.locator('#nav-words').locator('..').getAttribute('open') === null) await page.locator('#nav-words').click();
     await page.locator('#navigation a[href$="/vocabulary/nouns"]').click();
     await ready();
     assert.equal(await page.title(), 'Существительные · N5');
@@ -137,12 +147,14 @@ async function main() {
     await resultFor('nonexistentword12345');
     await page.locator('#reset-search').click();
     await ready();
+    await page.locator('.catalogue-filters > summary').click();
     await page.locator('[data-group="nouns:people"]').click();
     await ready();
     assert.equal(await page.locator('[data-group="nouns:people"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('.word-group-card').count(), 1);
     assert.equal(await page.locator('.word-group-header h2').innerText(), 'Люди и семья');
     const filteredURL = page.url();
+    if (await page.locator('#nav-grammar').locator('..').getAttribute('open') === null) await page.locator('#nav-grammar').click();
     await page.locator('#navigation a[href$="/grammar/nouns"]').click();
     await page.waitForSelector('.lesson');
     await page.goBack();
@@ -166,6 +178,7 @@ async function main() {
       fs.mkdirSync(process.env.SCREENSHOT_DIR, { recursive: true });
       await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, 'n5-topics.png') });
     }
+    await page.locator('.catalogue-filters > summary').click();
     await page.locator('.group-tile').filter({ hasText: 'Цвета' }).click();
     await ready();
     assert.equal(await page.locator('.word-group-card').count(), 1);
@@ -210,6 +223,7 @@ async function main() {
     await page.route('**/api/words?*', delayedNavigation);
     await page.locator('#word-search').fill('school');
     await navigationIntercepted;
+    if (await page.locator('#nav-grammar').locator('..').getAttribute('open') === null) await page.locator('#nav-grammar').click();
     await page.locator('#navigation a[href$="/grammar/nouns"]').click();
     await page.waitForSelector('.lesson');
     finishNavigationRequest();
@@ -234,6 +248,7 @@ async function main() {
     await page.waitForSelector('.home-intro');
     await page.locator('.menu-toggle').click();
     assert.equal(await page.locator('.menu-toggle').getAttribute('aria-expanded'), 'true');
+    if (await page.locator('#nav-words').locator('..').getAttribute('open') === null) await page.locator('#nav-words').click();
     await page.locator('#navigation a[href$="/vocabulary/nouns"]').click();
     await ready();
     assert.equal(await page.locator('.menu-toggle').getAttribute('aria-expanded'), 'false');

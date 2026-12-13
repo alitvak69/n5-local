@@ -1,3 +1,4 @@
+import { revealFeedback } from './learning-ui.js';
 import { getJSON } from './api.js';
 import { escapeHTML as esc } from './ui.js';
 import { highlightedRule } from './form-highlight.js';
@@ -13,7 +14,7 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
   if (signal.aborted) return;
   const progress = loadPreparation();
   const courseView=['lessons','reviews'].includes(view);
-  const pageTitle=courseView ? (view==='reviews'?'Повторение по урокам':'Уроки N5') : 'Подготовка N5';
+  const pageTitle=courseView ? (view==='reviews'?'Повторение по урокам':'Уроки N5') : 'Задания по темам';
   const backLabel=courseView ? (view==='reviews'?'К повторениям':'К урокам') : 'К темам';
   hydrateSkills(progress, bank);
   const byId = new Map(bank.items.map(q => [q.id,q]));
@@ -45,11 +46,12 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
   }
   const params = new URLSearchParams(location.search);
   const requestedLesson = params.get('lesson');
-  if (courseView && lessonFor(bank, requestedLesson)) { settings.lesson=requestedLesson; showingHome=true; }
+  if (courseView && lessonFor(bank, requestedLesson)) { settings.lesson=requestedLesson; settings.count=10; showingHome=true; }
   const requestedTopic = params.get('topic');
   if (!courseView && bank.topics.some(topic => topic.id === requestedTopic)) {
     Object.assign(settings, {mode:'all',topic:requestedTopic,lesson:'',query:''});
     settings.category = TOPIC_GROUPS.find(group => group.topics.includes(requestedTopic))?.id || 'words';
+    root.classList.remove('focused-session');
     showingHome = true;
     setupOpen = true;
   }
@@ -62,7 +64,8 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
     if (session && session.index < session.questions.length) showingHome = true;
     else {
       session = practicePlan(bank, progress, {mode, count:10});
-      showingHome = false;
+      root.classList.add('focused-session');
+    showingHome = false;
     }
     params.delete('quick'); params.delete('mode');
     const query = params.toString();
@@ -86,6 +89,7 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
     if (el) el.textContent = storageError ? 'Не удалось сохранить прогресс в браузере.' : '';
     return !storageError;
   }
+  signal.addEventListener('abort',()=>root.classList.remove('focused-session'),{once:true});
   function shell(body) {
     root.innerHTML = `<h1>${esc(pageTitle)}</h1><p id="prep-storage" role="status">${storageError ? 'Не удалось сохранить прогресс в браузере.' : ''}</p>${body}`;
   }
@@ -95,23 +99,25 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
     const lesson = lessonFor(bank, plan.lesson);
     return lesson ? `Урок ${lesson.number}. ${lesson.title}` : bank.topics.find(t=>t.id===plan.topic)?.label || (plan.mode==='all'?'Все темы':MODE_LABELS[plan.mode]);
   }
+  function lessonControls() {
+    return `<div class="prep-lesson-controls"><fieldset class="prep-count"><legend>Количество заданий</legend><div class="library-filters">${[5,10,20].map(n=>`<button type="button" class="chip" data-prep-count="${n}" aria-pressed="${settings.count===n}">${n}</button>`).join('')}</div></fieldset>
+      <div class="prep-launch"><p id="prep-plan-summary" role="status"></p><button class="primary" data-action="launch">Начать</button></div></div>`;
+  }
   function home() {
+    root.classList.remove('focused-session');
     showingHome = true;
     save();
     const ongoing=session && session.index<session.questions.length;
     if (courseView) {
       shell(`<div class="prep-home prep-course-home"><p>${view==='reviews'?'Закрепите материал пяти уроков и посмотрите результат по каждому.':'Выберите урок, прочитайте правила и потренируйтесь.'}</p>
         ${ongoing?`<section class="prep-resume"><div><h2>Незавершённое занятие</h2><p>${esc(planLabel(session))} · задание ${session.index+1} из ${session.questions.length}</p></div><button class="secondary" data-action="resume">Продолжить</button></section>`:''}
-        <div id="prep-lesson-picker">${lessonPicker(bank,settings.lesson,{view,allowTopics:false})}</div>
-        <fieldset class="prep-count"><legend>Количество заданий</legend><div class="library-filters">${[5,10,20].map(n=>`<button type="button" class="chip" data-prep-count="${n}" aria-pressed="${settings.count===n}">${n}</button>`).join('')}</div></fieldset>
-        <div class="prep-launch"><p id="prep-plan-summary" role="status"></p><button class="primary" data-action="launch">Начать</button></div>
+        <div id="prep-lesson-picker">${lessonPicker(bank,settings.lesson,{view,allowTopics:false,controls:lessonControls()})}</div>
         <section class="prep-progress-section"><h2>Прогресс</h2>${reviewHistory(bank,progress)}${preparationStats(progress,bank)}</section></div>`);
       updateSetup();return;
     }
     shell(`<div class="prep-home">${ongoing ? `<section class="prep-resume" aria-labelledby="prep-resume-title"><div><h2 id="prep-resume-title">Незавершённое занятие</h2><p>${esc(planLabel(session))} · задание ${session.index+1} из ${session.questions.length}</p></div><button class="primary" data-action="resume">Продолжить</button></section>` : ''}
       <div class="prep-launch prep-launch-first"><div><p id="prep-plan-summary" role="status"></p><p class="prep-launch-help">Короткое занятие с разбором каждого ответа.</p></div><button class="primary" data-action="launch">${ongoing ? 'Начать новое занятие' : 'Начать тренировку'}</button></div>
-      <button class="secondary" data-action="choose-topic" aria-controls="prep-settings">Выбрать тему и длительность</button>
-      <details id="prep-settings" class="prep-settings" ${setupOpen ? 'open' : ''}><summary>Настроить темы и длительность</summary><div class="prep-config"><section aria-labelledby="prep-mode-title"><h2 id="prep-mode-title">Режим занятия</h2><div id="prep-mode-options">${preparationModes(progress,settings.mode)}</div></section>
+      <details id="prep-settings" class="prep-settings" ${setupOpen ? 'open' : ''}><summary>Выбрать тему и длительность</summary><div class="prep-config"><section aria-labelledby="prep-mode-title"><h2 id="prep-mode-title">Режим занятия</h2><div id="prep-mode-options">${preparationModes(progress,settings.mode)}</div></section>
       <section class="prep-topic-picker" aria-labelledby="prep-topics-title" ${settings.mode==='all'?'':'hidden'}><h2 id="prep-topics-title">Материал занятия</h2>
       <div id="prep-topic-controls" ${settings.lesson?'hidden':''}>
       <button class="secondary prep-all-topics" data-topic="" aria-pressed="${!settings.topic}">Все темы · смешанное занятие</button>
@@ -120,9 +126,8 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
       <div id="prep-topic-options">${preparationTopicChoices(bank,progress,settings)}</div></div></section>
       <fieldset class="prep-count"><legend>Количество заданий</legend><div class="library-filters">${[5,10,20].map(n=>`<button type="button" class="chip" data-prep-count="${n}" aria-pressed="${settings.count===n}">${n}</button>`).join('')}</div></fieldset>
       </div></details>
-      <section class="prep-listening"><h2>Аудирование</h2><p>Отдельные вопросы с записью из экзаменационных вариантов.</p><a class="secondary" href="/jlpt/n5/exams?section=listening">Тренировать аудирование</a></section>
+      <section class="prep-listening"><h2>Аудирование</h2><p>Отдельные вопросы с записью из экзаменационных вариантов.</p><a class="secondary" href="/jlpt/n5/audio?mode=practice&source=exams">Тренировать аудирование</a></section>
       <section class="prep-progress-section" aria-labelledby="prep-progress-title"><h2 id="prep-progress-title">Прогресс</h2>${preparationStats(progress,bank)}${reviewHistory(bank,progress)}${readingBookmarks(progress)}</section></div>`);
-    root.querySelector('[data-action=choose-topic]')?.addEventListener('click', () => { const panel=root.querySelector('.prep-settings'); panel.open=true; panel.querySelector('button')?.focus(); }, {signal});
     root.querySelector('.prep-settings').addEventListener('toggle', event => { setupOpen = event.target.open; }, {signal});
     updateSetup();
   }
@@ -131,9 +136,10 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
     const plan=practicePlan(bank,progress,{mode:settings.mode,topic:settings.mode==='all'&&!settings.lesson?settings.topic:'',lesson:settings.mode==='all'?settings.lesson:'',count:settings.count,seed:0});
     const topic=planLabel(plan);
     root.querySelector('#prep-plan-summary').textContent=`${topic} · ${taskCount(plan.questions.length)}`;
-    const launch=root.querySelector('[data-action="launch"]');
-    launch.disabled=!plan.questions.length;
-    launch.textContent=`${session && session.index<session.questions.length ? 'Начать новое занятие' : 'Начать'} · ${taskCount(plan.questions.length)}`;
+    root.querySelectorAll('[data-action="launch"]').forEach(launch => {
+      launch.disabled=!plan.questions.length;
+      launch.textContent=`${session && session.index<session.questions.length ? 'Начать новое занятие' : 'Начать'} · ${taskCount(plan.questions.length)}`;
+    });
     save();
   }
   function refreshModes() {
@@ -147,6 +153,7 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
   }
   function render(focus = false) {
     if (!session) return home();
+    root.classList.add('focused-session');
     showingHome = false;
     if (!session.questions.length) {
       shell(`<h2 id="prep-heading" tabindex="-1">Нет заданий для этих настроек</h2><button class="primary" data-action="home">${backLabel}</button>`);
@@ -165,12 +172,12 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
       shell(`${session.lesson?`<p class="practice-help">${esc(planLabel(session))}</p>`:''}<p>${esc(topic)} · ${session.index+1} из ${session.questions.length} · ${q.fresh ? 'Новое задание' : 'Повторное задание'}</p>
         <section class="mock-question" ${!submitted && ['reading-kanji','orthography'].includes(q.type) ? 'data-furigana="off"' : ''}><h2 id="prep-heading" tabindex="-1" lang="ja">${esc(q.prompt)}</h2>
         ${q.passageText ? `<p class="mock-passage" lang="ja">${passageHTML(q,!!submitted)}</p>` : ''}
-        <fieldset ${submitted ? 'disabled' : ''}><legend class="sr-only">Выберите ответ</legend><div class="mock-choices">${q.choices.map((choice,i)=>`<label class="form-choice"><input type="radio" name="prep-choice" value="${i}" ${selected===i?'checked':''}><span lang="ja">${i+1}. ${esc(choice)}</span></label>`).join('')}</div></fieldset></section>
-        <div class="practice-actions prep-actions"><button class="primary" data-action="check" ${submitted || selected===undefined ? 'disabled' : ''}>Проверить · Enter</button>
-        <button class="primary" data-action="next" ${submitted?'':'disabled'}>Далее · Shift+Enter</button>
-        <button class="secondary" data-action="hint" ${submitted?'disabled':''}>${level===0?'Правило':level===1?'Другой пример':'Показать ответ'}</button>
-        <button class="secondary" data-action="unknown" ${submitted?'disabled':''}>Не знаю</button></div>
-        <div id="prep-feedback" role="status" aria-live="polite" class="prep-feedback" ${submitted?`data-correct="${submitted.correct}"`:''}>
+        <fieldset ${submitted ? 'disabled' : ''}><legend class="sr-only">Выберите ответ</legend><div class="mock-choices">${q.choices.map((choice,i)=>`<label class="form-choice" ${submitted?`data-answer="${i===q.correct?'correct':i===submitted.selected?'incorrect':'neutral'}"`: ''}><input type="radio" name="prep-choice" value="${i}" ${selected===i?'checked':''}><span lang="ja">${i+1}. ${esc(choice)}</span></label>`).join('')}</div></fieldset></section>
+        <div class="practice-actions prep-actions"><button class="primary" data-action="check" ${submitted?'hidden':''} ${submitted || selected===undefined ? 'disabled' : ''}>Проверить<span class="keyboard-hint"> · Enter</span></button>
+        <button class="primary" data-action="next" ${submitted?'':'hidden disabled'}>Следующее задание<span class="keyboard-hint"> · Shift+Enter</span></button>
+        <button class="secondary" data-action="hint" ${submitted?'hidden disabled':''}>${level===0?'Правило':level===1?'Другой пример':'Показать ответ'}</button>
+        <button class="secondary" data-action="unknown" ${submitted?'hidden disabled':''}>Не знаю</button></div>
+        <div id="prep-feedback" role="status" aria-live="polite" class="prep-feedback" ${!submitted&&!level?'hidden':''} ${submitted?`data-correct="${submitted.correct}"`:''}>
         ${submitted ? `<strong>${title}${submitted.status==='hinted'?' · С подсказкой':''}</strong>
         <p class="mock-user">Ваш ответ: <span lang="ja">${esc(q.choices[submitted.selected]??'—')}</span></p>
         <p class="mock-correct">Правильный ответ: <span lang="ja">${esc(q.choices[q.correct])}</span></p>
@@ -179,6 +186,8 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
         ${q.translation && submitted ? `<details><summary>Перевод</summary><p>${esc(q.translation)}</p></details>` : ''}
         <button class="secondary" data-action="home">${courseView?backLabel:'Выбор тренировки'}</button>`);
     }
+    const feedbackBox = root.querySelector('#prep-feedback');
+    if (feedbackBox) root.querySelector('.prep-actions').before(feedbackBox);
     if (focus) root.querySelector('#prep-heading')?.focus({ preventScroll:true });
   }
   function submit(unknown = false, revealed = false) {
@@ -193,7 +202,7 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
     const result = noteAnswer(progress,q,status,session.elapsed || 0,Date.now(),revealed ? 3 : session.hintLevel || 0);
     session.results.push({ ...result,id:q.id });
     save(); render();
-    root.querySelector('[data-action="next"]').focus({ preventScroll:true });
+    revealFeedback(root.querySelector('#prep-feedback'));
   }
   function next() {
     if (!session?.submitted) return;
@@ -205,7 +214,7 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
     tick();
     if ((session.hintLevel || 0) >= 2) return submit(false,true);
     session.hintLevel=(session.hintLevel || 0)+1;
-    save(); render(); root.querySelector('[data-action="hint"]').focus({ preventScroll:true });
+    save(); render(); revealFeedback(root.querySelector('#prep-feedback'));
   }
   function start(mode,topic='',count=settings.count,lesson='') {
     tick(); showingHome=false;session=practicePlan(bank,progress,{mode,topic,count,lesson}); lastTick=Date.now(); save(); render(true);
@@ -215,7 +224,7 @@ export async function mountPreparation(root, signal, {view='topics'} = {}) {
   root.addEventListener('change',event=>{
     if (event.target.id==='prep-lesson') {
       settings.lesson=event.target.value;settings.topic='';
-      root.querySelector('#prep-lesson-picker').innerHTML=lessonPicker(bank,settings.lesson,{view:courseView?view:'all',allowTopics:!courseView});
+      root.querySelector('#prep-lesson-picker').innerHTML=lessonPicker(bank,settings.lesson,{view:courseView?view:'all',allowTopics:!courseView,controls:courseView?lessonControls():''});
       const topics=root.querySelector('#prep-topic-controls');if(topics)topics.hidden=!!settings.lesson;
       root.querySelectorAll('[data-topic]').forEach(b=>b.setAttribute('aria-pressed',String(!b.dataset.topic)));
       updateSetup();root.querySelector('#prep-lesson').focus({preventScroll:true});return;

@@ -42,6 +42,10 @@ def check(assets):
 
         try:
             assert get('/api/health')['status'] == 'ok'
+            dictionaries = sorted((content / 'static/vendor/kuromoji-0.1.2/dict').glob('*.dat.gz'))
+            assert len(dictionaries) == 12, 'Incomplete bundled furigana dictionary'
+            for dictionary in dictionaries:
+                media('/vendor/kuromoji-0.1.2/dict/' + dictionary.name)
             study = get('/api/reading-study')
             assert len(study['passages']) == 48 and study['glossary']['図書館']['reading'] == 'としょかん'
             course = get('/api/course-workbook')
@@ -65,6 +69,11 @@ def check(assets):
                         assert asset['available']
                         media(asset['url'])
                         media_count += 1
+            for track in get('/api/audio')['tracks']:
+                if track['group'] != 'books':
+                    assert track['transcript']['available'], track['id']
+                    script = get(track['transcript']['url'])
+                    assert script['sha256'] == track['sha256'] and script['segments']
             with opener.open(origin + '/jlpt/n5') as response:
                 assert b'id="content"' in response.read()
             assert (user / 'vocabulary.json').is_file()

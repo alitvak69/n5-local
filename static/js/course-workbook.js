@@ -1,3 +1,4 @@
+import { revealFeedback } from './learning-ui.js';
 import { getJSON } from './api.js';
 import { escapeHTML as esc } from './ui.js';
 import { toKana, bind, unbind } from '../vendor/wanakana-5.3.1.js';
@@ -77,7 +78,7 @@ export async function mountCourseWorkbook(root, signal) {
     root.innerHTML = `<div class="cw-page"><p><a href="/jlpt/n5/course${unit.startsWith('review')?'/reviews':''}?lesson=${encodeURIComponent(unit)}">← К правилам урока</a></p><h1>Практика по тетради</h1>
       <p id="cw-storage" role="status">${storageError?'Не удалось сохранить прогресс на устройстве.':''}</p>
       <div class="cw-selectors"><label>Урок<select id="cw-unit">${book.units.map(u=>`<option value="${esc(u.id)}" ${u.id===unit?'selected':''}>${esc(u.title)}</option>`).join('')}</select></label>
-      <label>Задания<select id="cw-kind"><option value="all">Все задания</option>${kinds.map(k=>`<option value="${esc(k)}" ${filter===k?'selected':''}>${esc(LABELS[k] || k)}</option>`).join('')}</select></label></div>
+      <label ${kinds.length<2?'hidden':''}>Задания<select id="cw-kind"><option value="all">Все задания</option>${kinds.map(k=>`<option value="${esc(k)}" ${filter===k?'selected':''}>${esc(LABELS[k] || k)}</option>`).join('')}</select></label></div>
       <p class="cw-progress">В этом уроке отмечено ${done} из ${allItems().length}. ${item?`Карточка ${position+1} из ${list.length}.`:''}</p>
       ${item ? `<article class="cw-card" data-item="${esc(item.id)}"><p class="cw-kind">${esc(LABELS[item.kind] || item.kind)} · № ${item.source.number || position+1}</p>
       <h2 ${['kana','number','clock','written-number','written-clock'].includes(item.kind) && !record.revealed ? 'data-furigana="off"' : ''}>${esc(item.prompt)}</h2>${pictures(item.images)}
@@ -86,9 +87,9 @@ export async function mountCourseWorkbook(root, signal) {
       <div class="practice-answer-line">${item.answers
         ? `<input id="cw-answer" class="practice-answer-input" type="text" lang="ja" maxlength="6000" spellcheck="false" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-describedby="cw-input-help" placeholder="Ромадзи или ${item.script==='katakana'?'катакана':'хирагана'}" value="${esc(record.value)}">`
         : `<textarea id="cw-answer" class="practice-answer-input" lang="ja" rows="${item.kind==='worksheet'?5:3}" maxlength="6000" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="cw-input-help" placeholder="Ромадзи или японский текст">${esc(record.value)}</textarea>`}</div>
-      <p class="practice-help" id="cw-input-help">Ромадзи превращается в ${item.script==='katakana'?'катакану':'хирагану'} при вводе. Для では набирайте deha, для じゃ — ja.</p>
+      <details class="session-help"><summary>Помощь с ответом</summary><p class="practice-help" id="cw-input-help">Ромадзи превращается в ${item.script==='katakana'?'катакану':'хирагану'} при вводе. Для では набирайте deha, для じゃ — ja.</p>
       <p class="practice-help">${item.answers?'Введите ответ каной или ромадзи. Проверка учитывает указанные варианты.':item.kind==='translation'?'Самопроверка: сравните свой ответ с образцом. В переводе возможны другие правильные формулировки.':'Выполните упражнение письменно и сравните каждую строку с образцом.'}</p>
-      <div class="practice-actions">${item.answers?`<button class="primary" data-cw="check" ${record.revealed||checked?'disabled':''}>Проверить</button>`:''}<button class="secondary" data-cw="reveal" ${record.revealed?'disabled':''}>Показать ${item.answers?'ответ':'образец'}</button></div>
+      </details><div class="practice-actions">${item.answers?`<button class="primary" data-cw="check" ${record.revealed||checked?'disabled':''}>Проверить</button>`:''}<button class="secondary" data-cw="reveal" ${record.revealed?'disabled':''}>Показать ${item.answers?'ответ':'образец'}</button></div>
       <div id="cw-feedback" role="status">${checked?`<p>${record.status==='correct'?'Верно.':'Пока не совпадает с допустимыми ответами. Сравните с образцом.'}</p>`:''}</div>
       ${record.revealed?`<section class="cw-model" aria-label="Образец ответа"><h3>${item.answers?'Ответ':'Образец для самопроверки'}</h3><p lang="ja">${esc(item.answer)}</p>${pictures(item.answer_images,true)}${item.note&&item.kind!=='worksheet'?`<p class="cw-note">${esc(item.note)}</p>`:''}
       ${!item.answers?`<p>Как получилось у вас?</p><div class="cw-actions"><button class="secondary" data-cw="self-correct" aria-pressed="${record.status==='self-correct'}">Получилось</button><button class="secondary" data-cw="self-review" aria-pressed="${record.status==='self-review'}">Нужно повторить</button></div>`:''}</section>`:''}
@@ -142,12 +143,12 @@ export async function mountCourseWorkbook(root, signal) {
     if (action === 'check') {
       if (!record.value.trim()) {
         root.querySelector('#cw-feedback').textContent = 'Сначала введите ответ или откройте образец.';
-        root.querySelector('#cw-answer').focus(); return;
+        root.querySelector('#cw-answer').focus(); revealFeedback(root.querySelector('#cw-feedback')); return;
       }
       if (!item.answers || record.revealed || record.status) return;
       if (/[a-z]/i.test(record.value)) {
         root.querySelector('#cw-feedback').textContent = 'Завершите ввод ромадзи или введите кану.';
-        root.querySelector('#cw-answer').focus(); return;
+        root.querySelector('#cw-answer').focus(); revealFeedback(root.querySelector('#cw-feedback')); return;
       }
       const correct = checkWorkbookAnswer(item, record.value);
       record.status = correct ? 'correct' : 'review'; record.first ||= record.status;
@@ -163,7 +164,11 @@ export async function mountCourseWorkbook(root, signal) {
     }
     save(); render();
     const target = action === 'check' || action === 'reveal' ? '.cw-model' : '#cw-answer';
-    root.querySelector(target)?.scrollIntoView({block:'nearest'});
+    if (action === 'check' || action === 'reveal') {
+      const feedback = root.querySelector('#cw-feedback');
+      revealFeedback(feedback?.textContent.trim() ? feedback : root.querySelector('.cw-model'));
+    }
+    else root.querySelector(target)?.scrollIntoView({block:'nearest'});
   }, { signal });
   render();
 }

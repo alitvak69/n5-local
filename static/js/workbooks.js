@@ -1,22 +1,30 @@
+import {mediaControls} from './media-controls.js';
+import { revealFeedback, bindInlineAudio } from './learning-ui.js';
 import { annotateFurigana } from './furigana.js';
 import { rubyText } from './furigana-core.js';
 import { getJSON } from './api.js';
 import { escapeHTML as esc } from './ui.js';
 import { highlightedRule } from './form-highlight.js';
+import { imageZoomDialog } from './exam-fragments.js';
 import { mountShortcuts } from './training-shortcuts.js';
 import { loadWorkbookProgress, saveWorkbookProgress, restoreWorkbookSession, workbookSession, recordWorkbookAnswer } from './workbook-progress.js';
 
 const TOPICS = { kanji:'Кандзи', vocabulary:'Лексика', 'grammar-reading':'Грамматика и чтение', listening:'Аудирование' };
+const edition = book => [book.year, book.publisher, book.isbn ? `ISBN ${book.isbn}` : null].filter(Boolean).map(esc).join(' · ');
 const STATUS = { correct:'Верно', incorrect:'Неверно', unknown:'Не знаю', answer:'Ответ открыт', skip:'Пропущено', ungraded:'Без автопроверки' };
 export async function mountWorkbooks(root, signal, bookId) {
   root.innerHTML = '<p class="loading">Загружаем упражнения…</p>';
   if (!bookId) {
     const catalog = await getJSON('/api/workbooks', signal); if (signal.aborted) return;
-    root.innerHTML = `<h1>Упражнения по книге</h1><div class="library-grid">${catalog.books.map(book => `<article class="library-card"><h2>${esc(book.title)}</h2><p>${book.year} · ${esc(book.publisher)} · ISBN ${esc(book.isbn)}</p><p>${book.questions} заданий · ${book.audio} аудиодорожек</p>${book.available ? `<a class="primary" href="/jlpt/n5/workbooks/${esc(book.id)}">Открыть</a>` : '<p>Учебные материалы не подключены.</p>'}</article>`).join('')}</div>`;
+    root.innerHTML = `<h1>Учебные наборы</h1><div class="library-grid">${catalog.books.map(book => `<article class="library-card"><h2>${esc(book.title)}</h2><p>${edition(book)}</p><p>${book.questions} заданий · ${book.audio} аудиодорожек${book.graded < book.questions ? ` · ${book.graded} с автопроверкой` : ''}</p>${book.available ? `<a class="primary" href="/jlpt/n5/workbooks/${esc(book.id)}">Открыть</a>` : '<p>Учебные материалы не подключены.</p>'}</article>`).join('')}</div>`;
     return;
   }
   const book = await getJSON('/api/workbook?id=' + encodeURIComponent(bookId), signal); if (signal.aborted) return;
-  const byId = new Map(book.items.map(q => [q.id,q]));
+  const entry=new URLSearchParams(location.search);
+  const unitAudio=new Map(book.units.map(unit=>[unit.id,unit.audio]));
+  const playableItems=book.items.map(q=>q.kind==='listening'&&!q.audio&&unitAudio.get(q.unit)?{...q,audio:unitAudio.get(q.unit)}:q);
+  const listeningItems=entry.get('section')==='listening'?playableItems.filter(q=>q.kind==='listening'&&(!entry.get('audio')||q.audio===entry.get('audio'))&&(!entry.get('unit')||q.unit===entry.get('unit'))):[];
+  const byId = new Map(playableItems.map(q => [q.id,q]));
   const all = loadWorkbookProgress();
   if (!all.books || typeof all.books !== 'object' || Array.isArray(all.books)) all.books = {};
   const saved = all.books[bookId];
@@ -24,14 +32,15 @@ export async function mountWorkbooks(root, signal, bookId) {
   all.books[bookId] = progress;
   for (const key of ['records','audio']) if (!progress[key] || typeof progress[key] !== 'object' || Array.isArray(progress[key])) progress[key] = {};
   let session = restoreWorkbookSession(progress.session, book.items), player = null, audioController = null, dialog = null, lastSave = 0;
-  let week = [1,2,3,4,5,6].includes(progress.week) ? progress.week : 1;
-  root.innerHTML = `<a class="library-back" href="/jlpt/n5/workbooks">← Учебники</a><h1>${esc(book.title)}</h1>
-    <details class="workbook-credits"><summary>Издание и материалы</summary><p>${book.year} · ISBN ${esc(book.isbn)} · ${book.authors.map(esc).join(', ')} · ${esc(book.publisher)}</p><p>Личный учебный набор. Аудио загружено с сайта издателя для ISBN ${esc(book.audio_source.isbn)}; содержание 25 дорожек сопоставлено с заданиями издания ${book.year}.</p><p><a href="${esc(book.audio_source.url)}" target="_blank" rel="noreferrer">Аудио ASK ↗</a></p></details>
+  const groups = book.groups || [1,2,3,4,5,6].map(n => ({id:String(n), title:`Неделя ${n}`}));
+  let group = groups.some(g => g.id === String(progress.group ?? progress.week)) ? String(progress.group ?? progress.week) : groups[0].id;
+  root.innerHTML = `<a class="library-back" href="${entry.get('section')==='listening'?'/jlpt/n5/audio?mode=practice&source=workbooks':'/jlpt/n5/workbooks'}">← ${entry.get('section')==='listening'?'Аудирование':'Учебные наборы'}</a><h1>${esc(book.title)}</h1>
+    <details class="workbook-credits"><summary>Издание и материалы</summary><p>${edition(book)}</p>${book.authors?.length ? `<p>${book.authors.map(esc).join(', ')}</p>` : ''}<p>${esc(book.source_note || 'Личный учебный набор. Аудио сопоставлено с упражнениями этого издания.')}</p>${book.audio_source?.url ? `<p><a href="${esc(book.audio_source.url)}" target="_blank" rel="noreferrer">Аудио издателя ↗</a></p>` : ''}</details>
     <p id="workbook-storage" role="status"></p><div class="practice-actions workbook-toolbar"><button class="secondary" id="workbook-contents">Разделы</button><button class="secondary" id="workbook-resume" ${session ? '' : 'hidden'}>Продолжить занятие</button><button class="secondary" id="workbook-random">Случайные 10</button><button class="secondary" id="workbook-mistakes">Ошибки</button></div>
     <details id="game-options"><summary>Клавиатура</summary></details>
-    <section id="workbook-picker"><div class="library-filters" role="group" aria-label="Неделя">${[1,2,3,4,5,6].map(n => `<button class="chip" data-week="${n}">Неделя ${n}</button>`).join('')}</div><div class="workbook-units" id="workbook-units"></div></section><section id="workbook-study" hidden></section>`;
+    <section id="workbook-picker"><div class="library-filters" role="group" aria-label="Раздел">${groups.map(g => `<button class="chip" data-group="${esc(g.id)}" ${book.groups ? '' : `data-week="${g.id}"`}>${esc(g.title)}</button>`).join('')}</div><div class="workbook-units" id="workbook-units"></div></section><section id="workbook-study" hidden></section>`;
   function save() {
-    progress.session = session; progress.week = week;
+    progress.session = session; progress.group = group; if (!book.groups) progress.week = Number(group);
     root.querySelector('#workbook-storage').textContent = saveWorkbookProgress(all) ? '' : 'Не удалось сохранить занятие в этом браузере.';
     root.querySelector('#workbook-resume').hidden = !session;
   }
@@ -45,18 +54,18 @@ export async function mountWorkbooks(root, signal, bookId) {
     player.pause(); player.removeAttribute('src'); player.load(); player = null; save();
   }
   function audioHTML(key) {
-    return media(key) ? `<div class="workbook-audio"><audio id="workbook-audio" controls preload="metadata" data-key="${esc(key)}" src="${esc(media(key))}"></audio><div class="library-filters"><button class="secondary" data-audio="toggle" title="F3">Слушать / пауза · F3</button><button class="secondary" data-audio="restart">Сначала</button>${[.75,1,1.25].map(rate => `<button class="chip" data-audio-rate="${rate}" aria-pressed="false">${rate}×</button>`).join('')}</div><p id="workbook-audio-error" role="status"></p></div>` : '<p role="status">Аудиофайл недоступен.</p>';
+    return media(key) ? `<div class="workbook-audio"><audio id="workbook-audio" controls preload="metadata" data-key="${esc(key)}" src="${esc(media(key))}"></audio>${mediaControls({play:'data-audio="toggle"',back:'data-audio="back"',forward:'data-audio="forward"',restart:'data-audio="restart"',rate:'data-media-rate data-workbook-rate',seek:'data-inline-seek',time:'data-inline-time',value:progress.rate||1})}<p id="workbook-audio-error" role="status"></p></div>` : '<p role="status">Аудиофайл недоступен.</p>';
   }
   function bindAudio() {
     player = root.querySelector('#workbook-audio'); if (!player) return;
     audioController = new AbortController();
     const audioOptions = { signal: audioController.signal };
+    bindInlineAudio(player,root.querySelector('.workbook-audio'),audioController.signal);
     const persistPosition = () => {
       if (!player || !Number.isFinite(player.currentTime)) return;
       progress.audio[player.dataset.key] = player.currentTime; save();
     };
-    player.playbackRate = [.75,1,1.25].includes(progress.rate) ? progress.rate : 1;
-    root.querySelectorAll('[data-audio-rate]').forEach(b => { const active = Number(b.dataset.audioRate) === player.playbackRate; b.classList.toggle('selected',active); b.setAttribute('aria-pressed',String(active)); });
+    player.playbackRate = [.75,1,1.25,1.5].includes(progress.rate) ? progress.rate : 1;
     player.addEventListener('loadedmetadata', () => {
       const offset = progress.audio?.[player.dataset.key];
       if (Number.isFinite(offset) && offset >= 0 && offset < player.duration) player.currentTime = offset;
@@ -69,12 +78,15 @@ export async function mountWorkbooks(root, signal, bookId) {
     window.addEventListener('pagehide', persistPosition, audioOptions);
     player.addEventListener('error', () => { if (root.querySelector('#workbook-audio-error')) root.querySelector('#workbook-audio-error').textContent = 'Не удалось воспроизвести файл.'; }, audioOptions);
   }
+  signal.addEventListener('abort',()=>root.classList.remove('workbook-in-session'),{once:true});
   function showContents() {
+    root.classList.remove('workbook-in-session');
     stopAudio(); root.querySelector('#workbook-picker').hidden = false; root.querySelector('#workbook-study').hidden = true;
-    root.querySelectorAll('[data-week]').forEach(b => { const selected = Number(b.dataset.week) === week; b.classList.toggle('selected',selected); b.setAttribute('aria-pressed',String(selected)); });
-    root.querySelector('#workbook-units').innerHTML = book.units.filter(u => u.week === week).map(unit => {
+    root.querySelectorAll('[data-group]').forEach(b => { const selected = b.dataset.group === group; b.classList.toggle('selected',selected); b.setAttribute('aria-pressed',String(selected)); });
+    root.querySelector('#workbook-units').innerHTML = book.units.filter(u => String(u.group ?? u.week) === group).map(unit => {
       const done = unit.questions.filter(id => progress.records[id]?.status === 'correct').length;
-      return `<article class="library-card"><p>${esc(TOPICS[unit.topic])} · день ${unit.day} · стр. ${unit.pages.join(', ')}</p><h2 lang="ja">${esc(unit.title)}</h2><p>${unit.questions.length ? `${unit.questions.length} заданий · верно с первой попытки: ${done}` : 'Справка'}</p><button class="primary" data-unit="${esc(unit.id)}">Открыть</button></article>`;
+      const graded = unit.questions.filter(id => byId.get(id).correct !== null).length;
+      return `<article class="library-card"><p>${esc(TOPICS[unit.topic] || unit.topic)}${unit.day ? ` · день ${unit.day}` : ''}${unit.pages?.length ? ` · стр. ${unit.pages.join(', ')}` : ''}</p><h2>${esc(unit.title)}</h2><p>${unit.questions.length ? `${unit.questions.length} заданий · ${graded ? `верно с первой попытки: ${done} из ${graded}` : 'без автопроверки'}${graded && graded < unit.questions.length ? ` · без оценки: ${unit.questions.length - graded}` : ''}` : unit.href ? 'Уже есть в экзаменационных вариантах' : 'Справка'}</p>${unit.href ? `<a class="primary" href="${esc(unit.href)}">Открыть вариант</a>` : `<button class="primary" data-unit="${esc(unit.id)}">Открыть</button>`}</article>`;
     }).join(''); save();
   }
   function current() { return byId.get(session?.keys[session.index]); }
@@ -99,7 +111,7 @@ export async function mountWorkbooks(root, signal, bookId) {
   }
   function startUnit(id) {
     const unit = book.units.find(u => u.id === id); if (!unit) return;
-    if (unit.questions.length) start(unit.questions.map(id => byId.get(id)), `Неделя ${unit.week} · день ${unit.day}`);
+    if (unit.questions.length) start(unit.questions.map(id => byId.get(id)), book.groups ? unit.title : `Неделя ${unit.week} · день ${unit.day}`);
     else {
       stopAudio(); root.querySelector('#workbook-picker').hidden = true;
       const study = root.querySelector('#workbook-study'); study.hidden = false;
@@ -117,8 +129,26 @@ export async function mountWorkbooks(root, signal, bookId) {
     const key = q.choice_images?.[choice];
     return key && media(key) ? `<img src="${esc(media(key))}" alt="Вариант ${choice + 1}" loading="lazy">` : '';
   }
+  function questionImages(keys, className = 'workbook-fragment') {
+    return (keys || []).filter(key => media(key)).map(key => `<button type="button" class="workbook-image-button" data-enlarge="${esc(key)}" aria-label="Увеличить изображение"><img class="${className}" src="${esc(media(key))}" alt="${className === 'workbook-transcript' ? 'Расшифровка и ответ' : 'Задание'}"></button>`).join('');
+  }
+  function enlarge(key) {
+    if (!media(key) || dialog?.open) return;
+    const trigger = document.activeElement;
+    dialog = imageZoomDialog(book.assets[key], 'Изображение задания', signal, () => {
+      if (!signal.aborted) trigger?.focus({preventScroll:true});
+    });
+  }
+
   function feedback(q) {
     const record = result(q), box = root.querySelector('#workbook-feedback');
+    const answered=!!record.status;
+    root.querySelectorAll('[data-workbook-choice]').forEach(button=>{const index=Number(button.dataset.workbookChoice);if(answered && q.correct!==null)button.dataset.answer=index===q.correct?'correct':index===record.choice?'incorrect':'neutral';else delete button.dataset.answer;});
+    root.querySelector('#workbook-check').hidden=answered;
+    root.querySelector('#workbook-reveal').hidden=answered || q.correct===null;
+    root.querySelector('#workbook-unknown').hidden=answered;
+    root.querySelector('#workbook-next').classList.toggle('primary',answered);
+    root.querySelector('#workbook-next').classList.toggle('secondary',!answered);
     if (!record.status) { box.innerHTML = ''; delete box.dataset.status; return; }
     const article = root.querySelector('.workbook-question');
     article?.removeAttribute('data-furigana');
@@ -129,13 +159,16 @@ export async function mountWorkbooks(root, signal, bookId) {
     annotateFurigana(article);
     const known = q.correct !== null;
     box.dataset.status = record.status;
+    root.querySelector('#workbook-next').textContent = 'Следующее задание';
     box.innerHTML = `<strong>${STATUS[record.status]}</strong>
       <p class="workbook-user">Ваш ответ: <span lang="ja">${record.choice === null ? '—' : esc(choiceText(q,record.choice))}</span>${record.choice === null || record.choice === q.correct ? '' : choiceImage(q,record.choice)}</p>
-      ${known ? `<p class="workbook-correct">Правильный ответ: <span lang="ja">${esc(choiceText(q,q.correct))}</span>${choiceImage(q,q.correct)}</p>` : '<p>В PDF нет ключа к этому заданию. Ответ сохранён без оценки.</p>'}
+      ${known ? `<p class="workbook-correct">Правильный ответ: <span lang="ja">${esc(choiceText(q,q.correct))}</span>${choiceImage(q,q.correct)}</p>` : '<p>Ответ сохранён без оценки: нет проверенного однозначного ключа.</p>'}
       ${q.order ? `<p lang="ja">${q.order.map(i => esc(q.choices[i-1])).join(' → ')}</p>` : ''}
-      ${q.kind === 'listening' ? `<details><summary>Разбор записи</summary><p lang="ja">${esc(q.spoken_prompt)}</p>${q.spoken_choices ? `<ol lang="ja">${q.spoken_choices.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}<p lang="ja">${esc(q.explanation)}</p></details>` : ''}`;
+      ${q.explanation && q.kind !== 'listening' ? `<p>${esc(q.explanation)}</p>` : ''}
+      ${q.kind === 'listening' && (q.spoken_prompt || q.transcript_images?.length) ? `<details><summary>Разбор записи</summary>${q.spoken_prompt ? `<p class="workbook-transcript-text" lang="ja">${esc(q.spoken_prompt)}</p>` : ''}${q.spoken_choices ? `<ol lang="ja">${q.spoken_choices.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}${q.explanation ? `<p>${esc(q.explanation)}</p>` : ''}${questionImages(q.transcript_images,'workbook-transcript')}</details>` : ''}`;
   }
   function renderStudy() {
+    root.classList.add('workbook-in-session');
     stopAudio(); root.querySelector('#workbook-picker').hidden = true;
     const study = root.querySelector('#workbook-study'); study.hidden = false;
     const q = current();
@@ -153,11 +186,14 @@ export async function mountWorkbooks(root, signal, bookId) {
       <article class="game-card workbook-question" tabindex="-1" ${!r.status && ['reading-kanji','orthography'].includes(q.kind) ? 'data-furigana="off"' : ''}><p class="practice-help">${esc(q.instruction)}</p>
         ${q.audio ? audioHTML(q.audio) : ''}${q.passage ? `<div class="workbook-passage" lang="ja">${esc(q.passage)}</div>` : ''}
         <h2 class="workbook-prompt" lang="${q.kind === 'listening' ? 'ru' : 'ja'}">${promptHTML(q)}</h2>
+        ${questionImages(q.images)}
         ${q.image && media(q.image) ? `<img class="workbook-illustration" src="${esc(media(q.image))}" alt="Иллюстрация к заданию">` : ''}
-        <div class="workbook-choices ${q.choice_images ? 'workbook-visual-choices' : ''}" role="group" aria-label="Варианты ответа">${q.choices.map((choice,i) => `<button type="button" class="secondary" data-workbook-choice="${i}" aria-pressed="${r.choice === i}"><span class="workbook-choice-number">${i+1}</span>${choiceImage(q,i) || `<span lang="ja">${esc(choice)}</span>`}</button>`).join('')}</div>
+        <div class="workbook-choices ${q.choice_images ? 'workbook-visual-choices' : ''} ${q.choice_layout === 'rows' ? 'workbook-choice-rows' : ''}" role="group" aria-label="Варианты ответа">${q.choices.map((choice,i) => `<button type="button" class="secondary" data-workbook-choice="${i}" aria-pressed="${r.choice === i}"><span class="workbook-choice-number">${i+1}</span>${choiceImage(q,i) || `<span lang="ja">${esc(choice)}</span>`}</button>`).join('')}</div>
+        ${q.choice_images ? `<div class="library-filters" aria-label="Увеличить варианты">${q.choice_images.map((key,i) => `<button class="secondary" data-enlarge="${esc(key)}" aria-label="Увеличить вариант ${i+1}">Увеличить ${i+1}</button>`).join('')}</div>` : ''}
         <p id="workbook-selection-status" role="status"></p>
-        <div class="workbook-actions"><button class="primary" id="workbook-check">Проверить</button><button class="secondary" id="workbook-next">Дальше</button><button class="secondary" id="workbook-reveal">Показать ответ</button><button class="secondary" id="workbook-rules">Правила</button><button class="secondary" id="workbook-unknown">Не знаю</button></div>
+        <div class="workbook-actions"><button class="primary" id="workbook-check">${q.correct === null ? 'Сохранить ответ' : 'Проверить'}</button><button class="secondary" id="workbook-next">${r.first ? 'Следующее задание' : 'Пропустить'}</button><button class="secondary" id="workbook-reveal" ${q.correct === null ? 'hidden' : ''}>Показать ответ</button><button class="secondary" id="workbook-rules">Правила</button><button class="secondary" id="workbook-unknown">Не знаю</button></div>
         <div id="workbook-feedback" role="status" aria-live="polite"></div></article>`;
+    study.querySelector('.workbook-actions').before(study.querySelector('#workbook-feedback'));
     bindAudio(); feedback(q); root.querySelector('.workbook-question').focus({preventScroll:true}); study.scrollIntoView({block:'start',behavior:'instant'}); save();
   }
   function submit(status = null) {
@@ -165,7 +201,7 @@ export async function mountWorkbooks(root, signal, bookId) {
     const r = result(q);
     if (!status && r.choice === null) { root.querySelector('#workbook-selection-status').textContent = 'Выберите ответ.'; return; }
     recordWorkbookAnswer(progress,session,q,q.correct === null ? 'ungraded' : status || (r.choice === q.correct ? 'correct' : 'incorrect'),r.choice);
-    feedback(q); save();
+    feedback(q); save(); revealFeedback(root.querySelector('#workbook-feedback'));
   }
   function next() {
     const q = current(); if (!q) return;
@@ -177,10 +213,13 @@ export async function mountWorkbooks(root, signal, bookId) {
     if (!player.paused) player.pause(); else try { await player.play(); }
     catch { root.querySelector('#workbook-audio-error').textContent = 'Не удалось начать воспроизведение. Нажмите кнопку плеера.'; }
   }
+  root.addEventListener('change',event=>{if(event.target.matches('[data-workbook-rate]')&&player){progress.rate=Number(event.target.value);player.playbackRate=progress.rate;save();}},{signal});
   root.addEventListener('click', event => {
     const b = event.target.closest('button'); if (!b) return;
-    if (b.dataset.week) { week = Number(b.dataset.week); showContents(); }
+    if (b.dataset.group) { group = b.dataset.group; showContents(); }
     if (b.dataset.unit) startUnit(b.dataset.unit);
+    if (b.dataset.enlarge) enlarge(b.dataset.enlarge);
+    if(b.id==='workbook-listening-start')start(listeningItems,'Аудирование · '+book.title);
     if (b.id === 'workbook-contents') showContents();
     if (b.id === 'workbook-resume' && session) renderStudy();
     if (b.id === 'workbook-random') start(book.items.filter(q => q.correct !== null && !q.example),'Случайные задания',true,10);
@@ -196,8 +235,8 @@ export async function mountWorkbooks(root, signal, bookId) {
     if (b.id === 'workbook-next') next();
     if (b.id === 'workbook-rules') openReference();
     if (b.dataset.audio === 'toggle') toggleAudio();
+    if (['back','forward'].includes(b.dataset.audio) && player) player.currentTime = Math.max(0,Math.min(player.duration || 0,player.currentTime + (b.dataset.audio === 'back' ? -15 : 15)));
     if (b.dataset.audio === 'restart' && player) { player.currentTime = 0; progress.audio ||= {}; progress.audio[player.dataset.key] = 0; save(); }
-    if (b.dataset.audioRate && player) { progress.rate = Number(b.dataset.audioRate); player.playbackRate = progress.rate; root.querySelectorAll('[data-audio-rate]').forEach(button => { const active = button === b; button.classList.toggle('selected',active); button.setAttribute('aria-pressed',String(active)); }); save(); }
   }, {signal});
   document.addEventListener('keydown', event => {
     if (event.isComposing || signal.aborted || shortcuts.handleCapture(event) || document.querySelector('dialog[open]')) return;
@@ -212,5 +251,10 @@ export async function mountWorkbooks(root, signal, bookId) {
     } else if (event.key === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && current() && (event.target.closest('[data-workbook-choice]') || !event.target.closest('button,a,details,audio'))) { event.preventDefault(); submit(); }
   }, {signal});
   signal.addEventListener('abort', () => { stopAudio(); dialog?.close(); }, {once:true});
-  showContents();
+  if (new URLSearchParams(location.search).get('resume') === '1' && session) renderStudy();
+  else if(entry.get('section')==='listening') {
+    if(session && session.keys.every(id=>listeningItems.some(q=>q.id===id)))renderStudy();
+    else if(listeningItems.length && (!session || session.index>=session.keys.length))start(listeningItems,'Аудирование · '+book.title);
+    else {showContents();root.querySelector('#workbook-storage').innerHTML=listeningItems.length?'Есть незавершённое занятие. Продолжите его или начните новое аудирование. <button class="secondary" id="workbook-listening-start">Начать аудирование</button>':'Для этой записи нет связанных заданий.';}
+  } else showContents();
 }

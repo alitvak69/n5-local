@@ -25,7 +25,9 @@ module.exports = async function uxChecks(page, base) {
   assert.equal(requests.filter(url => url.includes('/api/words?')).length, 0);
   const input = page.locator('#practice-answer');
   assert.equal(await page.locator('#game-length input[value="10"]').isChecked(), true);
+  await page.locator('.session-help > summary').click();
   assert.match(await page.locator('#game-goal').innerText(), /10 заданий/);
+  await page.locator('.session-help > summary').click();
   assert.equal(await page.locator('#game-next').isHidden(), true);
   assert.equal(await page.locator('#practice-reveal').isVisible(), true);
   assert.ok((await input.boundingBox()).y < 844, 'Answer is on the first mobile screen');
@@ -50,11 +52,10 @@ module.exports = async function uxChecks(page, base) {
   const reading = await page.locator('.practice-reading').innerText();
   const form = await page.locator('#game-question').getAttribute('data-form');
   await input.fill(reading + { past: 'でした', negative: 'じゃないです', past_negative: 'じゃなかったです' }[form]);
-  const before = await page.locator('#practice-form [type=submit]').evaluate(el => el.getBoundingClientRect().top + scrollY);
   assert.equal(await page.locator('#practice-form [type=submit]').evaluate(el => el.classList.contains('primary')), true);
   await input.press('Enter');
   assert.equal(await page.locator('#game-next').evaluate(el => el.classList.contains('primary')), true);
-  assert.equal(await page.locator('#game-next').evaluate(el => el.getBoundingClientRect().top + scrollY), before, 'Next replaces Check in the same action position');
+  await page.waitForFunction(()=>{const r=document.querySelector('#practice-feedback').getBoundingClientRect();return r.top>=0&&r.top<innerHeight;});
   assert.equal(await page.locator('#practice-form [type=submit]').isHidden(), true);
   assert.equal(await page.locator('#practice-reveal').isHidden(), true);
   await page.locator('#game-finish').click();
@@ -98,7 +99,8 @@ module.exports = async function uxChecks(page, base) {
   assert.equal(await page.locator('#word-search').inputValue(), 'school');
   assert.ok(await page.locator('.word-table tbody tr').count());
   await page.unroute('**/api/words?*', failWords);
-  await page.locator('#navigation a[href$="/grammar/nouns"]').click();
+  if (await page.locator('#nav-grammar').locator('..').getAttribute('open') === null) await page.locator('#nav-grammar').click();
+    await page.locator('#navigation a[href$="/grammar/nouns"]').click();
   await page.waitForSelector('.lesson');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'content');
   let failGame = true;

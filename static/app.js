@@ -1,3 +1,4 @@
+import { mountAudio, initAudio } from './js/audio-player.js';
 import { installFurigana, updateFuriganaWords, annotateFurigana } from './js/furigana.js';
 import { mountProgress } from './js/progress-view.js';
 import { highlightRuleParagraphs } from './js/form-highlight.js';
@@ -48,14 +49,20 @@ async function render(focusPage = false) {
   menuToggle.setAttribute('aria-expanded', 'false');
   menu.querySelectorAll('a').forEach((link) => {
     const path = location.pathname.replace(/\/$/, '');
-    const active = (route.type === 'progress' && link.pathname === catalog.base) || path === link.pathname
+    const audioContext=new URLSearchParams(location.search).get('from')==='audio' && ['exam-set','workbook','book'].includes(route.type);
+    const active = audioContext ? link.pathname===`${catalog.base}/audio` : (route.type === 'progress' && link.pathname === catalog.base) || path === link.pathname
       || (![catalog.base, `${catalog.base}/course`].includes(link.pathname) && path.startsWith(link.pathname + '/'));
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  menu.querySelectorAll('.nav-group').forEach(group => {
+    group.open = !!group.querySelector('a.active');
+  });
   try {
-    if (route.type === 'home') {
+    if (route.type === 'audio') {
+      await mountAudio(content, signal);
+    } else if (route.type === 'home') {
       content.innerHTML = homePage(catalog);
     } else if (route.type === 'progress') {
       await mountProgress(content, signal);
@@ -171,11 +178,12 @@ function bindNavigation() {
 
 async function start() {
   try {
-    const [loadedCatalog, words] = await Promise.all([getJSON('/api/catalog'), trainingWords()]);
+    const [loadedCatalog, words, counters] = await Promise.all([getJSON('/api/catalog'), trainingWords(), getJSON('/api/counters').catch(() => ({counters:[]}))]);
     catalog = loadedCatalog;
-    installFurigana(document.body, words.entries);
+    installFurigana(document.body, words.entries, counters.counters);
     menu.innerHTML = navigation(catalog);
     bindNavigation();
+    initAudio();
     await render();
   } catch {
     content.innerHTML = errorPage('/jlpt/n5');
