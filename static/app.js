@@ -10,6 +10,7 @@ import { mountExamSets } from './js/exam-sets.js';
 import { mountPreparation } from './js/preparation.js';
 import { mountCourseWorkbook } from './js/course-workbook.js';
 import { mountMockExam } from './js/mock-exam.js';
+import { mountReadingStudy } from './js/reading-study.js';
 import { mountGame } from './js/game.js';
 import { getJSON, trainingWords } from './js/api.js';
 import { grammarPage, navigation, sectionPage } from './js/pages.js';
@@ -76,6 +77,8 @@ async function render(focusPage = false) {
       await mountPreparation(content, signal, { view: route.view });
     } else if (route.type === 'course-workbook') {
       await mountCourseWorkbook(content, signal);
+    } else if (route.type === 'reading-study') {
+      await mountReadingStudy(content, signal);
     } else if (route.type === 'mock') {
       await mountMockExam(content, signal);
     } else if (route.type === 'game') {

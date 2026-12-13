@@ -51,6 +51,6 @@ export function homePage(catalog, storage = localStorage) {
       <section class="home-card"><h2>Словарь и правила</h2><p>Найдите слово, чтение или значение; откройте спряжения и грамматику.</p><a href="${base}/vocabulary/complete">Открыть словарь →</a><a href="${base}/grammar/verbs">Грамматика →</a></section>
       <section class="home-card"><h2>Проверка знаний</h2><p>Письменный пробник: лексика, грамматика и чтение с таймером. Без аудирования.</p><a href="${base}/workbooks">Учебник Sō-matome N5 →</a><a href="${base}/mock">Письменный пробник →</a><a href="${base}/exams">Экзаменационные варианты →</a></section>
       <section class="home-card"><h2>Аудирование</h2><p>Записи и задания находятся в экзаменационных вариантах. Доступность аудио указана у каждого варианта.</p><a href="${base}/exams">Выбрать вариант с аудио →</a></section>
-      <section class="home-card"><h2>Чтение</h2><p>Книги на японском для начинающих.</p><a href="${base}/library">Книги Tadoku →</a></section>
+      <section class="home-card"><h2>Чтение</h2><p>Книги на японском для начинающих.</p><a href="${base}/reading-study">Reading study (N5) →</a><a href="${base}/library">Книги Tadoku →</a></section>
     </div>`;
 }

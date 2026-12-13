@@ -32,6 +32,7 @@ class Catalog:
             'sections': sections, 'lessons': lesson_metadata,
         }
         self.routes = {'/', '/jlpt', BASE, f'{BASE}/vocabulary', f'{BASE}/practice', f'{BASE}/mock', f'{BASE}/preparation', f'{BASE}/library'}
+        self.routes.add(f'{BASE}/reading-study')
         self.routes.add(f'{BASE}/counters')
         self.routes.add(f'{BASE}/verb-phrases')
         self.routes.add(f'{BASE}/word-relations')

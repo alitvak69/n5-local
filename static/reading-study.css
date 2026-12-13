@@ -1,0 +1,27 @@
+/* Scoped to the separate reader; never changes exam or book typography. */
+.reading-study { max-width: 54rem; margin-inline: auto; }
+.reading-study .rs-controls { display: grid; gap: .65rem; margin-block: 1rem; }
+.reading-study .rs-actions, .rs-dictionary .rs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.reading-study select, .rs-dictionary input { min-width: 0; max-width: 100%; min-height: 44px; font-size: 1rem; color: inherit; }
+.rs-dictionary input { flex: 1 1 10rem; }
+.reading-study .rs-toggle { display: inline-flex; align-items: center; min-height: 44px; gap: .4rem; }
+.reading-study .rs-passage { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2.15; margin: 1rem 0; padding: .65rem; border: 1px solid currentColor; border-radius: .6rem; }
+.reading-study .rs-size-20 { font-size: 20px; } .reading-study .rs-size-24 { font-size: 24px; }
+.reading-study .rs-size-28 { font-size: 28px; } .reading-study .rs-size-32 { font-size: 32px; } .reading-study .rs-size-36 { font-size: 36px; }
+.reading-study .rs-word { display: inline; font: inherit; color: inherit; padding: 0; margin: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: .07em; cursor: pointer; }
+.reading-study .rs-word:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.reading-study .rs-word.rt, .reading-study rt { font-size: .58em; }
+.reading-study .rs-word.rs-above { text-decoration: underline dotted #d97706 .11em; }
+.reading-study .rs-word.rs-unknown { text-decoration: underline dotted #888 .08em; }
+.rs-level-above { text-decoration: underline dotted #d97706 .12em; font-weight: 700; }
+.reading-study .rs-meta, .reading-study .rs-legend { font-size: .9rem; }
+.reading-study .rs-questions { margin-top: 1.5rem; }
+.reading-study .rs-questions fieldset { margin: 1rem 0; min-width: 0; padding: .75rem; }
+.reading-study .rs-choices { display: grid; gap: .5rem; }
+.reading-study .rs-choice { text-align: left; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+.reading-study .rs-choice[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; font-weight: 700; }
+.reading-study button.secondary, .rs-dictionary button.secondary { min-height: 44px; }
+.reading-study [hidden] { display: none !important; }
+.rs-dictionary { max-width: min(36rem, 94vw); max-height: 85vh; overflow: auto; }
+.rs-entries { padding-inline-start: 1.2rem; overflow-wrap: anywhere; }
+.rs-entries li { margin-block: .65rem; }
