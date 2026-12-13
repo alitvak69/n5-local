@@ -5,6 +5,7 @@ runtime matching, file writes or per-request database connections are needed.
 """
 from copy import deepcopy
 
+from n5.reading_study import EVIDENCE, priority
 from n5.vocabulary import load
 
 
@@ -50,6 +51,8 @@ class VocabularyRepository:
         collection = membership['collection']
         row = {
             'id': word['id'],
+            'priority': priority(word['kanji'], word['sources']),
+            'evidence': EVIDENCE.get(word['kanji'], {}),
             'collection': collection,
             'group_id': membership['group'], 'group_name': group['name'] if group else '',
             'kanji': word['kanji'], 'furigana': ' / '.join(r['kana'] for r in word['readings']),
@@ -86,6 +89,11 @@ class VocabularyRepository:
                 candidates = self._group_entries[group]
         else:
             candidates = self._collections.get(collection, []) if collection else self._entries
+        level = params.get('priority', [''])[0]
+        if level:
+            candidates = [row for row in candidates if row['priority'] == level]
+            if level == 'N5 Core':
+                candidates.sort(key=lambda row: -len(row['evidence']['audio']))
         query = params.get('q', [''])[0].strip()[:200].casefold()
         if query:
             return [row for row in candidates if any(query in str(row[field]).casefold()

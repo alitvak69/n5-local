@@ -17,6 +17,8 @@ const track = () => tracks.find(t => t.id === state.queue[state.index]);
 const clock = n => { n = Math.max(0,Math.floor(n || 0)); return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`; };
 function read() { try { return JSON.parse(localStorage.getItem(AUDIO_KEY)); } catch { return null; } }
 function save() {
+  // A local player can pause us before /api/audio has restored the saved queue.
+  if (!tracks.length) return;
   if (track()) state.positions[track().id] = position;
   try { localStorage.setItem(AUDIO_KEY,JSON.stringify(state)); storageError = ''; }
   catch { storageError = 'Позиция не сохраняется: хранилище браузера недоступно.'; }

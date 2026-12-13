@@ -46,6 +46,8 @@ def check(assets):
             assert len(dictionaries) == 12, 'Incomplete bundled furigana dictionary'
             for dictionary in dictionaries:
                 media('/vendor/kuromoji-0.1.2/dict/' + dictionary.name)
+            study = get('/api/reading-study')
+            assert len(study['passages']) == 48 and study['glossary']['図書館']['reading'] == 'としょかん'
             course = get('/api/course-workbook')
             assert course['available'] and len(course['items']) == manifest['courseCards']
             for asset in course['assets'].values():
