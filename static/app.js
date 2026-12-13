@@ -1,6 +1,7 @@
 import { installFurigana, updateFuriganaWords, annotateFurigana } from './js/furigana.js';
 import { mountProgress } from './js/progress-view.js';
 import { highlightRuleParagraphs } from './js/form-highlight.js';
+import { mountReadingStudy } from './js/reading-study.js';
 import { mountLibrary } from './js/library.js';
 import { mountWordRelations } from './js/word-relations.js';
 import { mountVerbPhrases } from './js/verb-phrases.js';
@@ -68,6 +69,8 @@ async function render(focusPage = false) {
       await mountVerbPhrases(content, signal);
     } else if (route.type === 'counters') {
       await mountCounters(content, signal);
+    } else if (route.type === 'reading') {
+      await mountReadingStudy(content, signal);
     } else if (route.type === 'library' || route.type === 'book') {
       await mountLibrary(content, signal, route.bookId);
     } else if (route.type === 'preparation') {
