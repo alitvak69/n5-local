@@ -33,8 +33,17 @@ module.exports=async function audioJourney(browser,base){
   await page.goto(base+'/jlpt/n5/audio?mode=listen&source=books');await page.locator('#audio-play-all').click();
   await page.waitForFunction(()=>!document.querySelector('#continuous-audio').paused);await core('.audio-now .media-controls');
   await page.locator('.audio-now [data-media-toggle]').click();
+  // Open the local book player before the global queue has finished loading.
+  const queue = await page.evaluate(() => JSON.parse(localStorage.getItem('n5.audio.v1')).queue);
+  assert.ok(queue.length);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/audio', async route => { await gate; await route.continue(); }, {times:1});
   await page.goto(base+'/jlpt/n5/library/61371');await page.locator('#book-stage[aria-busy=false]').waitFor();await core('.book-audio .media-controls');
   assert.equal(await page.locator('.audio-mini').isVisible(),false,'Only the local player is shown');await shot('audio-book-320');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('n5.audio.v1')).queue), queue);
+  release();
+  await page.locator('#continuous-audio').waitFor({state:'attached'});
   await page.goto(base+'/jlpt/n5');await page.locator('.audio-mini').waitFor({state:'visible'});assert.equal(await page.locator('.audio-mini').isVisible(),true,'Saved queue comes back after the local player');
   await page.goto(base+'/jlpt/n5/audio?mode=practice&source=books');await page.getByText('У книг нет тестовых заданий.',{exact:false}).waitFor();
   assert.equal(await page.locator('.audio-training-catalog a[href*="/exams/"]').count(),0);

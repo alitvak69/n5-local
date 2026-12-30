@@ -19,6 +19,7 @@ export function resolveRoute(pathname, catalog) {
   if (path === `${catalog.base}/course`) return { type: 'course', view: 'lessons', title: 'Уроки N5' };
   if (path === `${catalog.base}/course/reviews`) return { type: 'course', view: 'reviews', title: 'Повторение по урокам' };
   if (path === `${catalog.base}/course/workbook`) return { type: 'course-workbook', title: 'Практика по тетради' };
+  if (path === `${catalog.base}/reading-study`) return { type: 'reading', title: 'Чтение с вопросами' };
   if (path === `${catalog.base}/library`) return { type:'library',title:'Книги Tadoku' };
   if (path === `${catalog.base}/workbooks`) return { type:'workbooks', title:'Учебные наборы' };
   const workbook = path.match(new RegExp(`^${catalog.base}/workbooks/([a-z0-9-]+)$`));

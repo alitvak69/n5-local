@@ -11,6 +11,7 @@ from n5.grammar_practice import load_grammar
 from n5.counters import load_counters
 from n5.word_relations import load_relations, public_relations
 from n5.verb_phrases import load_phrases, public_phrases
+from n5.reading_study import reading_study
 from n5.mock_exam import load_mock_exam
 from n5.library import Library, byte_range
 from n5.workbooks import Workbooks
@@ -30,6 +31,7 @@ VERB_PHRASES = load_phrases(DATA / 'verb-phrases.json')
 WORD_RELATIONS = load_relations(DATA / 'word-relations.json')
 GRAMMAR_PRACTICE = load_grammar(DATA / 'grammar-practice.json')
 MOCK_EXAM = load_mock_exam(DATA / 'mock-exam.json')
+READING_STUDY = reading_study(MOCK_EXAM)
 LIBRARY = Library(MATERIALS / 'tadoku/catalog.json', MATERIALS / 'tadoku/files')
 WORKBOOKS = Workbooks(MATERIALS)
 COURSE_WORKBOOK = CourseWorkbook(MATERIALS / 'course/n5')
@@ -175,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(transcript) if transcript else self.not_found()
         if path == '/api/health':
             return self.send({'status': 'ok', 'entries': repository.count()})
+        if path == '/api/reading-study':
+            return self.send(READING_STUDY)
         if path == '/api/library':
             return self.send(LIBRARY.public())
         if path == '/api/workbooks':

@@ -33,7 +33,7 @@ export function navigation(catalog) {
     ${group('exams','Пробные экзамены',`
     <a href="${catalog.base}/mock">Письменный пробник</a>
     <a href="${catalog.base}/exams">Экзаменационные варианты</a>`)}
-    ${group('materials','Книги',`<a href="${catalog.base}/library">Книги Tadoku</a>`)}
+    ${group('materials','Чтение',`<a href="${catalog.base}/reading-study">Тексты с вопросами</a><a href="${catalog.base}/library">Книги Tadoku</a>`)}
     ${group('words','Словарь',vocabulary)}
     ${group('grammar','Грамматика',grammar)}
     <hr class="nav-divider">

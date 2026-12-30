@@ -1,0 +1,42 @@
+const assert = require('node:assert/strict');
+
+module.exports = async function readingChecks(page, base) {
+  const path = base + '/jlpt/n5/reading-study';
+  await page.setViewportSize({width: 320, height: 760});
+  await page.goto(path);
+  await page.waitForSelector('.study-list');
+  assert.equal(await page.locator('.study-list a').count(), 48);
+  const otherKeys = () => page.evaluate(() => Object.fromEntries(
+    Object.entries(localStorage).filter(([key]) => key !== 'n5.reading-study.v1')));
+  const before = await otherKeys();
+  await page.locator('.study-list a').nth(1).click();
+  await page.locator('article rt').first().waitFor();
+  await page.locator('[data-token]').filter({hasText:'こうさてん'}).first().click();
+  assert.match(await page.locator('dialog[open]').innerText(), /intersection/);
+  await page.locator('dialog .practice-close').click();
+  await page.locator('[data-ruby]').click();
+  for (let i = 0; i < 3; i++) await page.locator('[data-size="1"]').click();
+  await page.locator('.reading-study summary').click();
+  assert.match(await page.locator('.reading-study details p').innerText(), /police box/);
+  await page.locator('[data-question="0"] [data-choice="1"]').click();
+  await page.locator('[data-question="1"] [data-choice="0"]').click();
+  await page.reload();
+  await page.waitForSelector('[data-font="36"]');
+  assert.equal(await page.locator('article rt:visible').count(), 0);
+  assert.equal(await page.locator('.reading-study details[open]').count(), 0);
+  assert.match(await page.locator('[data-score]').innerText(), /1 из 2/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.locator('[data-retry]').click();
+  assert.equal(await page.locator('[data-choice][aria-pressed=true]').count(), 0);
+  await page.goto(path + '?id=reading%3Alibrary');
+  await page.locator('[data-token]').first().click();
+  assert.match(await page.locator('dialog[open]').innerText(), /library/);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await otherKeys(), before);
+  await page.goto(base + '/jlpt/n5/vocabulary/complete');
+  await page.selectOption('#priority', 'N5 Core');
+  await page.waitForSelector('#results[aria-busy=false] .study-level');
+  assert.ok((await page.locator('.study-level').allTextContents()).every(t => t.includes('Аудио')));
+  await page.setViewportSize({width:1440, height:1000});
+  console.log('PASS reading study, vocabulary evidence, mobile preferences and isolated progress');
+};

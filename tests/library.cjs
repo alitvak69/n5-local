@@ -132,6 +132,16 @@ module.exports=async function libraryChecks(page,base) {
  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-30,id:0}]});
  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await page.waitForSelector('.book-chrome-hidden');
+ // Momentum can continue after touchEnd and hide the controls again during the zoom click.
+ await page.locator('#book-stage').evaluate(stage => new Promise(resolve => {
+  let timer;
+  const settled = () => {
+   clearTimeout(timer);
+   timer = setTimeout(() => {stage.removeEventListener('scroll', settled);resolve();}, 180);
+  };
+  stage.addEventListener('scroll', settled);
+  settled();
+ }));
  await page.locator('#book-show-controls').click();
  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:false});await touch.detach();
  if (!await page.locator('#book-zoom-in').isVisible()) await page.locator('#book-tools-toggle').click();

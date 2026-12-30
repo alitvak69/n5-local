@@ -75,6 +75,7 @@ async function main() {
     await require('./design-consistency.cjs')(page, base);
     await audioChecks(page, base);
     await furiganaChecks(page, base);
+    await require("./reading-study.cjs")(page, base);
     await controlStyleChecks(page, base);
     await courseWorkbookChecks(page, base);
     await wordRelationChecks(page, base);
